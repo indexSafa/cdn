@@ -8,7 +8,17 @@
  * Odcinki posortowane od najnowszego do najstarszego.
  */
 const EPISODES = [
-    {
+  {
+    "id": 29,
+    "episode": "E29",
+    "title": "Pojechaliśmy przekonać się do elektryków ( nie udało się )… Twin turbo, GTRy i inne histor",
+    "description": "W tym materiale trochę wstyd i staram się to napisać drobnym drukiem - ale pojechaliśmy na największe targi w Europie - które zostały przejęte przez elektryki. Chcieli nam zapłacić za dobre słowo - no ale wyszło jak wyszło. Spróbowaliśmy! Żeby zachować równowagę i wrócić na dobre tory- zabraliśmy Twin Turbo na miasto i przestawialiśmy trochę nowości na naszym garażu!",
+    "thumbnail": "https://r.dcs.redcdn.pl/scale/o2/wyo/csi/prod/upload/vod/6241224/images/14921062_1792813236387",
+    "urlmp4": "https://index.szafqu.us/szafqu/csi/E29%20Pojechali%C5%9Bmy%20przekona%C4%87%20si%C4%99%20do%20elektryk%C3%B3w%20(%20nie%20uda%C5%82o%20si%C4%99%20)%E2%80%A6%20Twin%20turbo%2C%20GTRy%20i%20inne%20histor%201080p.CSI.WEB-DL.AAC.H264-SZAFQU.mp4",
+    "urlism": "https://r.dcs.redcdn.pl/dash/o2/wyo/csi/vod/4b2f0eaf-dfc1-4700-a06a-f943ab9988a0/LIBCODER_SMOOTH_1080_WYO/b22f2e38-cd50-4975-8777-95988ce734fb/Manifest.ism",
+    "key": "5220ea73953048de832f85fd7f5ddffd:b82c2ab9acfec5b09f96339d0456c042"
+  },  
+  {
     "id": 28,
     "episode": "E28",
     "title": "1989 FORD F150 - start projektu!",

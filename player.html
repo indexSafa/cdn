@@ -3,77 +3,185 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clappr Player</title>
+    <meta name="color-scheme" content="dark">
+    <title>Shaka Player</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/controls.css">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-        #player { width: 100%; height: 100%; }
-        #message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: #fff; font: 16px/1.5 system-ui, sans-serif; text-align: center; pointer-events: none; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+        #player {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: #000;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        video { object-fit: contain; }
+        #message {
+            position: absolute;
+            inset: 0;
+            z-index: 4;
+            display: grid;
+            place-items: center;
+            pointer-events: none;
+            padding: 24px;
+            color: #f1f1f1;
+            font: 14px/1.5 system-ui, sans-serif;
+            text-align: center;
+        }
         #message[hidden] { display: none; }
+        #message > span {
+            max-width: 380px;
+            padding: 12px 18px;
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 8px;
+            background: rgba(24,24,26,.92);
+        }
+        #message[data-error="true"] > span { border-left: 3px solid #e92142; }
     </style>
 </head>
 <body>
-    <div id="player"></div>
-    <div id="message" role="status" hidden></div>
+    <div id="player">
+        <video id="video" playsinline preload="metadata"></video>
+        <div id="message" role="status" aria-live="polite" hidden><span></span></div>
+    </div>
 
-    <!-- Pełny pakiet Clappr z wbudowaną obsługą HLS -->
-    <script src="https://cdn.jsdelivr.net/npm/@clappr/player@0.14.11/dist/clappr.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/shaka-player.ui.js"></script>
     <script>
         (() => {
-            const params = new URLSearchParams(location.search);
+            'use strict';
+
+            const container = document.getElementById('player');
+            const video = document.getElementById('video');
             const message = document.getElementById('message');
-            function showError(text, error) {
-                message.textContent = text;
-                message.hidden = false;
-                if (error) console.error('Błąd odtwarzania:', error);
+            const messageText = message.querySelector('span');
+            const params = new URLSearchParams(window.location.search);
+
+            function setMessage(text, error = false) {
+                messageText.textContent = text;
+                message.dataset.error = String(error);
+                message.hidden = !text;
             }
 
-            let source;
-            try {
-                source = new URL(params.get('url') || '');
-                if (!['https:', 'http:'].includes(source.protocol)) throw new Error('Nieprawidłowy protokół');
-            } catch (error) {
-                showError('Podaj poprawny adres filmu w parametrze ?url=.', error);
-                return;
+            function playbackError(error) {
+                const code = error?.code ?? video.error?.code;
+                setMessage('Nie udało się odtworzyć filmu. Sprawdź jego adres, format i dostępność źródła.' +
+                    (code ? ' (Kod: ' + code + ')' : ''), true);
+                console.error('Błąd odtwarzania:', error);
             }
 
-            const path = source.pathname.toLowerCase();
-            const format = (params.get('type') || '').toLowerCase();
-            const isHls = format === 'hls' || (!format && path.endsWith('.m3u8'));
-            const mimeType = isHls ? 'application/x-mpegURL'
-                : (format === 'webm' || (!format && path.endsWith('.webm'))) ? 'video/webm'
-                : (format === 'ogg' || (!format && /\.(ogg|ogv)$/.test(path))) ? 'video/ogg'
-                : 'video/mp4';
+            // Zachowanie kompatybilności z dotychczasowym parametrem ?url=.
+            function readSource() {
+                const raw = params.get('url');
+                if (!raw || !raw.trim()) throw new Error('Brak adresu filmu.');
+                const url = new URL(raw);
+                if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+                    throw new Error('Dozwolone są tylko adresy HTTP/HTTPS.');
+                }
+                return url;
+            }
 
-            // MP4 jest domyślnym typem zwykłych źródeł, także bez rozszerzenia.
-            const autoPlay = params.get('autoplay') !== 'false';
-            const mute = params.get('muted') === 'true';
-            const loop = params.get('loop') === 'true';
+            function getMimeType(source) {
+                const explicit = (params.get('type') || '').toLowerCase();
+                const aliases = {
+                    hls: 'application/x-mpegurl', m3u8: 'application/x-mpegurl',
+                    dash: 'application/dash+xml', mpd: 'application/dash+xml',
+                    mp4: 'video/mp4', webm: 'video/webm', ogg: 'video/ogg', ogv: 'video/ogg'
+                };
+                if (Object.prototype.hasOwnProperty.call(aliases, explicit)) return aliases[explicit];
+                const path = source.pathname.toLowerCase();
+                if (path.endsWith('.m3u8')) return aliases.hls;
+                if (path.endsWith('.mpd')) return aliases.dash;
+                if (path.endsWith('.webm')) return aliases.webm;
+                if (/\.(ogg|ogv)$/.test(path)) return aliases.ogg;
 
-            try {
-                if (!window.Clappr || !Clappr.Player) throw new Error('Biblioteka Clappr nie została wczytana.');
-                new Clappr.Player({
-                    source: source.href,
-                    mimeType,
-                    parentId: '#player',
-                    width: '100%',
-                    height: '100%',
-                    autoPlay,
-                    mute,
-                    loop,
-                    playback: {
-                        playInline: true,
-                        hlsjsConfig: { enableWorker: true, lowLatencyMode: true }
-                    },
-                    events: {
-                        onReady: () => console.log('Player gotowy.'),
-                        onError: (error) => showError('Nie udało się odtworzyć filmu. Sprawdź adres, format i dostępność źródła.', error),
-                        onPlay: () => { message.hidden = true; }
+                // Zwykłe źródło, w tym bez rozszerzenia, traktujemy jako MP4.
+                return aliases.mp4;
+            }
+
+            let player;
+            let ui;
+            let loaded = false;
+            let loading = false;
+
+            async function initialize() {
+                let source;
+                try {
+                    source = readSource();
+                } catch (error) {
+                    setMessage('Podaj poprawny link do filmu w parametrze ?url=.', true);
+                    return;
+                }
+
+                if (!window.shaka || !shaka.Player || !shaka.ui?.Overlay) {
+                    setMessage('Nie udało się wczytać biblioteki Shaka Player.', true);
+                    return;
+                }
+                shaka.polyfill.installAll();
+                if (!shaka.Player.isBrowserSupported()) {
+                    setMessage('Ta przeglądarka nie obsługuje Shaka Player.', true);
+                    return;
+                }
+
+                video.muted = params.get('muted') === 'true';
+                video.loop = params.get('loop') === 'true';
+
+                try {
+                    loading = true;
+                    setMessage('Ładowanie filmu…');
+                    player = new shaka.Player();
+                    await player.attach(video);
+                    ui = new shaka.ui.Overlay(player, container, video);
+                    // Default Shaka UI (bez nadpisywania stylu i elementów sterowania).
+                    // Ta sama wersja CSS i UI co w załączonym wzorze.
+
+                    const localization = ui.getControls().getLocalization?.();
+                    localization?.changeLocale(['pl', 'en']);
+
+                    player.addEventListener('error', (event) => playbackError(event.detail));
+                    video.addEventListener('error', () => {
+                        if (!loading && loaded) playbackError(video.error);
+                    });
+                    video.addEventListener('playing', () => {
+                        if (loaded) setMessage('');
+                    });
+
+                    await player.load(source.href, null, getMimeType(source));
+                    loaded = true;
+                    loading = false;
+                    setMessage('');
+
+                    // Zachowaj dotychczasowy domyślny autoplay. Jeżeli przeglądarka go
+                    // zablokuje, użytkownik może normalnie nacisnąć przycisk Play.
+                    if (params.get('autoplay') !== 'false') {
+                        try {
+                            await video.play();
+                        } catch (error) {
+                            if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') {
+                                console.warn('Autoplay niedostępny:', error);
+                            }
+                        }
                     }
-                });
-            } catch (error) {
-                showError('Nie udało się uruchomić odtwarzacza.', error);
+                } catch (error) {
+                    loading = false;
+                    playbackError(error);
+                }
             }
+
+            initialize();
         })();
     </script>
 </body>

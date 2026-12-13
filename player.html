@@ -5,69 +5,76 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clappr Player</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        html, body {
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background: #000;
-        }
-        #player {
-            width: 100%;
-            height: 100%;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+        #player { width: 100%; height: 100%; }
+        #message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: #fff; font: 16px/1.5 system-ui, sans-serif; text-align: center; pointer-events: none; }
+        #message[hidden] { display: none; }
     </style>
 </head>
 <body>
     <div id="player"></div>
+    <div id="message" role="status" hidden></div>
 
-    <!-- Clappr + HLS.js plugin -->
-    <script src="https://cdn.jsdelivr.net/npm/clappr@latest/dist/clappr.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@clappr/hlsjs-playback@latest/dist/hlsjs-playback.min.js"></script>
-
+    <!-- Pełny pakiet Clappr z wbudowaną obsługą HLS -->
+    <script src="https://cdn.jsdelivr.net/npm/@clappr/player@0.14.11/dist/clappr.min.js"></script>
     <script>
-        // === POBIERANIE LINKU Z URL ===
-        // Sprawdza parametry w pasku adresu
-        const urlParams = new URLSearchParams(window.location.search);
-        
-        // Pobiera link z parametru ?url= lub używa domyślnego, jeśli parametr nie istnieje
-        const VIDEO_URL = urlParams.get('url') || '';
-        // =====================================
-
-        const player = new Clappr.Player({
-            source: VIDEO_URL,
-            parentId: '#player',
-            width: '100%',
-            height: '100%',
-            autoPlay: true,
-            mute: false,
-            playback: {
-                hlsjsConfig: {
-                    enableWorker: true,
-                    lowLatencyMode: true
-                }
-            },
-            events: {
-                onReady: () => {
-                    console.log('Player gotowy. Odtwarzam:', VIDEO_URL);
-                },
-                onError: (err) => {
-                    console.error('Błąd odtwarzania:', err);
-                }
+        (() => {
+            const params = new URLSearchParams(location.search);
+            const message = document.getElementById('message');
+            function showError(text, error) {
+                message.textContent = text;
+                message.hidden = false;
+                if (error) console.error('Błąd odtwarzania:', error);
             }
-        });
 
-        // Pełny ekran po kliknięciu (dla mobile)
-        document.getElementById('player').addEventListener('click', () => {
-            const elem = document.documentElement;
-            if (elem.requestFullscreen) {
-                elem.requestFullscreen();
+            let source;
+            try {
+                source = new URL(params.get('url') || '');
+                if (!['https:', 'http:'].includes(source.protocol)) throw new Error('Nieprawidłowy protokół');
+            } catch (error) {
+                showError('Podaj poprawny adres filmu w parametrze ?url=.', error);
+                return;
             }
-        });
+
+            const path = source.pathname.toLowerCase();
+            const format = (params.get('type') || '').toLowerCase();
+            const isHls = format === 'hls' || (!format && path.endsWith('.m3u8'));
+            const mimeType = isHls ? 'application/x-mpegURL'
+                : (format === 'webm' || (!format && path.endsWith('.webm'))) ? 'video/webm'
+                : (format === 'ogg' || (!format && /\.(ogg|ogv)$/.test(path))) ? 'video/ogg'
+                : 'video/mp4';
+
+            // MP4 jest domyślnym typem zwykłych źródeł, także bez rozszerzenia.
+            const autoPlay = params.get('autoplay') !== 'false';
+            const mute = params.get('muted') === 'true';
+            const loop = params.get('loop') === 'true';
+
+            try {
+                if (!window.Clappr || !Clappr.Player) throw new Error('Biblioteka Clappr nie została wczytana.');
+                new Clappr.Player({
+                    source: source.href,
+                    mimeType,
+                    parentId: '#player',
+                    width: '100%',
+                    height: '100%',
+                    autoPlay,
+                    mute,
+                    loop,
+                    playback: {
+                        playInline: true,
+                        hlsjsConfig: { enableWorker: true, lowLatencyMode: true }
+                    },
+                    events: {
+                        onReady: () => console.log('Player gotowy.'),
+                        onError: (error) => showError('Nie udało się odtworzyć filmu. Sprawdź adres, format i dostępność źródła.', error),
+                        onPlay: () => { message.hidden = true; }
+                    }
+                });
+            } catch (error) {
+                showError('Nie udało się uruchomić odtwarzacza.', error);
+            }
+        })();
     </script>
 </body>
 </html>
